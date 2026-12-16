@@ -1,0 +1,16 @@
+[
+  {
+    "invoice_id": "INV-001",
+    "supplier": "Müller GmbH",
+    "purchase_order_id": "PO-001",
+    "amount": 1500,
+    "currency": "EUR"
+  },
+  {
+    "invoice_id": "INV-002",
+    "supplier": "Schmidt AG",
+    "purchase_order_id": "PO-002",
+    "amount": 800,
+    "currency": "EUR"
+  }
+]
