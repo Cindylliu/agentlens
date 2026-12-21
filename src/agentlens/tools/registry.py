@@ -1,11 +1,13 @@
 from collections.abc import Callable
 from typing import Any
 import inspect 
+from agentlens.tools.schema import ToolSchema
 
 
 class ToolRegistry:
     def __init__(self) -> None:
        self._tools: dict[str,Callable] = {}
+       self._schema = ToolSchema()
 
     def _validate_name(self, name: str) -> str:
         if not isinstance(name, str):
@@ -54,3 +56,13 @@ class ToolRegistry:
     def has_tool(self, name: str) -> bool:
         name = self._validate_name(name)
         return name in self._tools
+    
+    def list_tool_schemas(self) -> list[dict]:
+        tool_schemas = []
+        for name, function in self._tools.items(): 
+            schema = self._schema.generate_tool_schema(function)
+            schema["name"] = name
+            tool_schemas.append(schema)
+        return tool_schemas
+        
+        
