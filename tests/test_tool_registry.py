@@ -1,5 +1,6 @@
 import unittest
 from agentlens.tools.registry import ToolRegistry 
+from agentlens.tools.schema import ToolSchema
 from agentlens.tools.invoice import read_invoice
 from agentlens.tools.invoice import find_purchase_order
 
@@ -7,6 +8,7 @@ class ToolRegistryTests(unittest.TestCase):
 
     def setUp(self):
         self.registry = ToolRegistry()
+        self.schema = ToolSchema()
 
     # Test Cases for register function
     def test_tool_register(self):
@@ -134,7 +136,97 @@ class ToolRegistryTests(unittest.TestCase):
     def test_whitespace_only_tool_name_hasToolFunction(self):
         with self.assertRaises(ValueError):
             self.registry.has_tool("  ")
-    
+
+    def test_empty_registry_returns_empty_schemas(self):
+        self.assertEqual(self.registry.list_tool_schemas(), [])
+
+    def test_single_registered_tool_returns_schema(self):
+        def read_invoice(invoice_id: str) -> dict:
+            """Retrieve a single invoice record by its ID."""
+            return {}
+        self.registry.register("read_invoice",read_invoice)
+
+        expected = [
+        {
+            "name": "read_invoice",
+            "description": "Retrieve a single invoice record by its ID.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "invoice_id": {"type": "string"}
+                },
+                "required": ["invoice_id"]
+            }
+        }]
+
+        self.assertEqual(self.registry.list_tool_schemas(), expected)
+
+    def test_multiple_registered_tools_return_schemas(self):
+        def read_invoice(invoice_id: str) -> dict:
+            """Retrieve a single invoice record by its ID."""
+            return {}
+
+        def find_purchase_order(purchase_order_id: str) -> dict:
+            """Retrieve a single purchase order by its ID."""
+            return {}
+        
+        self.registry.register("read_invoice",read_invoice)
+        self.registry.register("find_purchase_order",find_purchase_order)
+
+        expected = [
+            {
+                "name": "read_invoice",
+                "description": "Retrieve a single invoice record by its ID.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "invoice_id": {"type": "string"}
+                    },
+                    "required": ["invoice_id"]
+                }
+            },
+            {
+                "name": "find_purchase_order",
+                "description": "Retrieve a single purchase order by its ID.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "purchase_order_id": {"type": "string"}
+                    },
+                    "required": ["purchase_order_id"]
+                }
+            }
+        ]
+
+        self.assertEqual(self.registry.list_tool_schemas(), expected)
+
+    def test_schema_uses_registered_name(self):
+        def read_invoice(invoice_id: str) -> dict:
+            """Retrieve a single invoice record by its ID."""
+            return {}
+        self.registry.register("get_invoice", read_invoice)
+        expected = [
+        {
+            "name": "get_invoice",
+            "description": "Retrieve a single invoice record by its ID.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "invoice_id": {"type": "string"}
+                },
+                "required": ["invoice_id"]
+            }
+        }]
+        self.assertEqual(self.registry.list_tool_schemas(), expected)
+
+    def test_invalid_tool_schema_propagates_error(self):
+        def transfer_money(amount, recipient, currency):
+            """Transfer money to a recipient."""
+            return {}
+        self.registry.register("transfer_money", transfer_money)
+
+        with self.assertRaisesRegex(TypeError, "missing a type annotation"):
+            self.registry.list_tool_schemas()
 
 
     
