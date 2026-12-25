@@ -1,0 +1,14 @@
+[
+  {
+    "purchase_order_id": "PO-001",
+    "supplier": "Müller GmbH",
+    "amount": 1200,
+    "currency": "EUR"
+  },
+  {
+    "purchase_order_id": "PO-002",
+    "supplier": "Schmidt AG",
+    "amount": 800,
+    "currency": "EUR"
+  }
+]
