@@ -1,7 +1,12 @@
 import unittest
 from agentlens.event_recorder import EventRecorder
+from agentlens.task import Task, TaskStatus
+from agentlens.tools.registry import ToolRegistry
+from agentlens.runtime import run
 from datetime import datetime, timezone
 from unittest.mock import patch
+import uuid
+
 
 class EventRecorderTests(unittest.TestCase):
     def setUp(self):
@@ -76,3 +81,25 @@ class EventRecorderTests(unittest.TestCase):
         }
         self.assertEqual(self.recorder.get_events(), [event])
 
+    def test_events_belong_to_correct_task(self):
+        recorder = EventRecorder()
+        registry = ToolRegistry()
+        agent_id = uuid.uuid4()
+
+        task_a = Task(agent_id, "Review INV-001")
+        task_b = Task(agent_id, "Review INV-002")
+
+        def model(results):
+            return {"final": "Done"}
+
+        run(model, registry, recorder = recorder, task = task_a)
+        run(model, registry, recorder = recorder, task = task_b)
+
+        events = recorder.get_events()
+
+        self.assertEqual(len(events), 4)
+
+        self.assertEqual(events[0]["task_id"], str(task_a.id))
+        self.assertEqual(events[1]["task_id"], str(task_a.id))
+        self.assertEqual(events[2]["task_id"], str(task_b.id))
+        self.assertEqual(events[3]["task_id"], str(task_b.id))

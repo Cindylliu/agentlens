@@ -3,13 +3,14 @@ from typing import Any
 
 from agentlens.tools.registry import ToolRegistry
 from agentlens.event_recorder import EventRecorder
+from agentlens.task import Task, TaskStatus
 
 def run(
     model: Callable,
     registry: ToolRegistry,
     max_steps: int = 5,
-    recorder: EventRecorder | None = None
-) -> Any:
+    recorder: EventRecorder | None = None,
+    task: Task | None = None) -> Any:
     """Coordinate an agent's execution through a bounded execution loop.
 
     Repeatedly invoke the model with the accumulated tool execution
@@ -72,29 +73,41 @@ def run(
 
             {"final": 300}
     """
-    results = []
-    for steps in range(max_steps):
-        if recorder is not None:
-            recorder.record("MODEL_REQUESTED")
-        response = model(results)
-        if "final" in response:
+    task_id = task.id if task is not None else None
+    if task is not None:
+        task.start()
+
+    try: 
+        results = []
+        for steps in range(max_steps):
             if recorder is not None:
-                recorder.record("TASK_COMPLETED")
-            return response["final"]
-        tool_name = response["name"]
-        if recorder is not None: 
-            recorder.record("TOOL_STARTED", tool_name)
-        tool_arguments = response["arguments"]
-        try:
-            tool_result = registry.execute(tool_name, tool_arguments)
-        except Exception:
+                recorder.record("MODEL_REQUESTED", task_id=task_id)
+            response = model(results)
+            if "final" in response:
+                if task is not None:
+                    task.complete()
+                if recorder is not None:
+                    recorder.record("TASK_COMPLETED", task_id=task_id)
+                return response["final"]
+            tool_name = response["name"]
+            if recorder is not None: 
+                recorder.record("TOOL_STARTED", tool_name, task_id=task_id)
+            tool_arguments = response["arguments"]
+            try:
+                tool_result = registry.execute(tool_name, tool_arguments)
+            except Exception:
+                if recorder is not None:
+                    recorder.record("TOOL_FAILED", tool_name, task_id=task_id)
+                raise 
             if recorder is not None:
-                recorder.record("TOOL_FAILED", tool_name)
-            raise 
+                recorder.record("TOOL_COMPLETED", tool_name, task_id=task_id)
+            results.append(tool_result)
         if recorder is not None:
-            recorder.record("TOOL_COMPLETED", tool_name)
-        results.append(tool_result)
+            recorder.record("STEP_LIMIT_EXCEEDED", task_id=task_id)
+        raise RuntimeError("Maximum steps exceeded")
         
-    if recorder is not None:
-        recorder.record("STEP_LIMIT_EXCEEDED")
-    raise RuntimeError("Maximum steps exceeded")
+    except Exception:
+        if task is not None and task.status == TaskStatus.RUNNING:
+            task.fail()
+        raise
+    
