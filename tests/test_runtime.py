@@ -10,6 +10,9 @@ from agentlens.tools.invoice import (
 from agentlens.event_recorder import EventRecorder
 from datetime import datetime, timezone
 from unittest.mock import patch
+import uuid
+from unittest.mock import Mock 
+from agentlens.task import Task, TaskStatus
 
 class RuntimeTests(unittest.TestCase):
 
@@ -68,26 +71,32 @@ class RuntimeTests(unittest.TestCase):
                 "name": "read_invoice_RA",
                 "arguments": {"invoice_id": "INV-001"}
             }   
+
+        task = Task(agent_id=uuid.uuid4(), description="test-task")
         with patch("agentlens.event_recorder.datetime") as mock_time:
             mock_time.now.return_value = fixed_time
             with self.assertRaises(KeyError):
-                run(model, self.registry, 5, self.recorder)
+                run(model, self.registry, 5, self.recorder, task)
 
         event = [{
             "event_type": "MODEL_REQUESTED",
             "tool_name": None,
-            "timestamp": fixed_time.isoformat()
+            "timestamp": fixed_time.isoformat(),
+            "task_id":str(task.id)
         }, {
             "event_type": "TOOL_STARTED",
             "tool_name": "read_invoice_RA",
-            "timestamp": fixed_time.isoformat()
+            "timestamp": fixed_time.isoformat(),
+            "task_id":str(task.id)
         }, {
             "event_type": "TOOL_FAILED",
             "tool_name": "read_invoice_RA",
-            "timestamp": fixed_time.isoformat()
+            "timestamp": fixed_time.isoformat(),
+            "task_id":str(task.id)
         }]
 
         self.assertEqual(self.recorder.get_events(), event)
+        self.assertEqual(task.status, TaskStatus.FAILED)
     
     def test_max_steps_exceeded(self):
         self.recorder = EventRecorder()
@@ -97,15 +106,17 @@ class RuntimeTests(unittest.TestCase):
                 "name": "read_invoice",
                 "arguments": {"invoice_id": "INV-001"}
             }   
+        task = Task(agent_id=uuid.uuid4(), description="test-task")
         with patch("agentlens.event_recorder.datetime") as mock_time:
             mock_time.now.return_value = fixed_time
             with self.assertRaises(RuntimeError):
-                run(model, self.registry, 5, self.recorder)
+                run(model, self.registry, 5, self.recorder, task)
             events = self.recorder.get_events()
             self.assertEqual(
                 events[-1]["event_type"],
                 "STEP_LIMIT_EXCEEDED"
             )
+            self.assertEqual(task.status, TaskStatus.FAILED)
 
     def test_immediately_finished_runFunction(self):
         def model(results):
@@ -132,3 +143,25 @@ class RuntimeTests(unittest.TestCase):
 
         with self.assertRaises(KeyError):
             run(model, self.registry)
+
+    def test_model_connection_failure_marks_task_failed(self):
+        task = Task(uuid.uuid4(), "Review invoice")
+        recorder = EventRecorder()
+
+        model = Mock(
+            side_effect=ConnectionError("Network unavailable")
+        )
+        with self.assertRaises(ConnectionError):
+            run(
+                model,
+                self.registry,
+                recorder=recorder,
+                task=task
+            )
+
+        self.assertEqual(task.status, TaskStatus.FAILED)
+
+        events = recorder.get_events()
+
+        self.assertEqual(events[-1]["event_type"], "MODEL_REQUESTED")
+    

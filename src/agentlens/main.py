@@ -1,12 +1,14 @@
 from agentlens.gemini_client import GeminiClient
 from agentlens.gemini_adapter import GeminiAdapter
 from agentlens.event_recorder import EventRecorder
+from agentlens.task import Task
 from agentlens.tools.registry import ToolRegistry
-from agentlens.tools.schema import ToolSchema
 
 from agentlens.runtime import run
 from agentlens.tools.invoice import read_invoice
 from agentlens.tools.invoice import find_purchase_order
+
+from agentlens.agent import Agent
 
 def main() -> None:
 
@@ -21,6 +23,19 @@ def main() -> None:
 
     # 4. Register find_purchase_order
     registry.register("find_purchase_order", find_purchase_order)
+
+    agent = Agent(
+        name = "Invoice Assistant",
+        description = "Reviews invoices and purchase orders",
+        version = "1.0"
+    )
+
+    agent.activate()
+
+    task = Task(
+        agent_id = agent.id,
+        description = "Review invoice INV-001"
+    )
 
     # 5. Define the prompt
     prompt = """
@@ -41,9 +56,14 @@ def main() -> None:
     recorder = EventRecorder()
 
     # 8. Execute run()
-    result = run(adapter, registry, max_steps=5, recorder=recorder)
+    result = run(adapter, registry, max_steps=5, recorder=recorder, task=task)
 
     # 9. Display the final answer and execution history
+    print("Agent:", agent.name)
+    print("Task ID:", task.id)
+    print("Description:", task.description)
+    print("Status:", task.status.value)
+
     print("Gemini response:")
     print(result)
 
@@ -52,10 +72,10 @@ def main() -> None:
     for event in recorder.get_events():
         print(
             event["timestamp"],
+            event["task_id"],
             event["event_type"],
             event["tool_name"] or ""
         )
-
 
 if __name__ == "__main__":
     main()

@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from uuid import UUID
 
 
 class EventRecorder:
@@ -25,7 +26,9 @@ class EventRecorder:
     def record(
         self,
         event_type: str,
-        tool_name: str | None = None
+        tool_name: str | None = None,
+        *, 
+        task_id: UUID | None = None
     ) -> None:
         """Record an execution event with its UTC timestamp.
 
@@ -46,7 +49,9 @@ class EventRecorder:
             "tool_name": tool_name,
             "timestamp": datetime.now(timezone.utc).isoformat()
         }
+        if task_id is not None:
+            event["task_id"] = str(task_id) 
         self._events.append(event)
-
+    
     def get_events(self) -> list[dict]:
         return [event.copy() for event in self._events]
